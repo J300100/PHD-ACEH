@@ -827,7 +827,10 @@ async function restoreData(file) {
 /* ================= Event ================= */
 function handleAction(el) {
   const { action, id } = el.dataset;
-  if (action === 'new') return openForm();
+  if (action === 'new') {
+    try { return openForm(); }
+    catch (e) { console.error(e); return toast('Formulir gagal dibuka: ' + e.message); }
+  }
   if (isAdmin()) {
     if (action === 'add-user') return openUser();
     if (action === 'edit-user') return openUser(officers().find(u => u.username === id));
@@ -855,7 +858,18 @@ function mask(input, sizes, sep) {
   input.value = parts.join(sep);
 }
 
+// Cadangan untuk peramban ponsel lama yang belum mendukung <dialog>
+function dialogFallback() {
+  $$('dialog').forEach(d => {
+    if (typeof d.showModal === 'function') return;
+    d.classList.add('no-dialog');
+    d.showModal = () => d.setAttribute('open', '');
+    d.close = () => d.removeAttribute('open');
+  });
+}
+
 function init() {
+  dialogFallback();
   loadLogo();
   save();
 
