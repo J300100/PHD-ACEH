@@ -373,3 +373,20 @@ button.day{cursor:pointer}
 .place-pick .btn{justify-content:center;padding-left:4px;padding-right:4px}
 #officerStatus li.late{background:#fdecec;border-left:4px solid #c62828;padding-left:8px}
 .late strong{color:#c62828}
+
+/* ===== Tata letak PC ===== */
+@media(min-width:1024px){
+  #formModal{width:min(880px,calc(100vw - 64px));max-width:880px}
+  #formModal .modal-body.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #formModal [name=activity]{min-height:120px;height:120px}
+  #formModal .places{max-width:520px}
+  .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+  .filters label{min-width:0}
+  .filters .grow{grid-column:span 2}
+  [data-page="dash-petugas"] .place-pick{max-width:520px}
+}
+@media(min-width:1024px) and (max-width:1279px){
+  .table-card table{min-width:0}
+  .table-card th,#rows td{padding:8px 4px;font-size:.76rem}
+  #rows .actions{display:grid;grid-template-columns:repeat(2,auto);justify-content:start;gap:2px}
+}
