@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -123,6 +123,7 @@
             <article class="card"><div class="card-head"><h3>Daftar laporan terbaru</h3><a href="#laporan">Lihat semua</a></div><ul id="adminRecent" class="recent"></ul></article>
             <article class="card"><h3>Aktivitas laporan terbaru</h3><ul id="activity" class="timeline"></ul></article>
           </div>
+          <article class="card"><h3>Tanggal yang belum diisi</h3><ul id="missingDays" class="missing-list"></ul></article>
           <article class="card"><div class="card-head"><h3>Daftar petugas</h3><a href="#petugas">Kelola akun</a></div><ul id="officerStatus" class="officers"></ul></article>
         </section>
 
@@ -132,8 +133,10 @@
             <div><h2 id="greeting"></h2><p>Catat kegiatan pelayanan Anda hari ini.</p></div>
             <button class="btn btn-gold" data-action="new"><svg class="icon"><use href="#i-plus"/></svg>Tambah Laporan</button>
           </div>
+          <article class="card"><h3>Lapor hari ini — pilih tempat</h3><div class="place-pick"><button type="button" class="btn btn-primary" data-action="new-at" data-id="Embarkasi">Embarkasi</button><button type="button" class="btn btn-primary" data-action="new-at" data-id="Makkah">Makkah</button><button type="button" class="btn btn-primary" data-action="new-at" data-id="Madinah">Madinah</button></div></article>
           <dl class="card identity" id="identity"></dl>
           <div class="stats stats-4" id="myStats"></div>
+          <article class="card"><h3>Kalender pengisian</h3><p class="muted">Merah = tanggal sudah lewat dan belum diisi. Ketuk untuk mengisi.</p><div id="myDays" class="days"></div></article>
           <article class="card"><div class="card-head"><h3>Riwayat laporan terbaru</h3><a href="#laporan">Lihat semua</a></div><ul id="myRecent" class="recent"></ul></article>
         </section>
 
@@ -144,8 +147,10 @@
             <label class="grow">Cari<input type="search" id="fSearch" placeholder="Nama, kegiatan, atau instansi"></label>
             <label>Dari tanggal<span class="datebox"><input id="fFrom" data-date placeholder="DD-MM-YYYY" inputmode="numeric" maxlength="10" autocomplete="off"><span class="cal"><svg class="icon"><use href="#i-calendar"/></svg><input type="date" tabindex="-1" aria-label="Pilih dari kalender"></span></span></label>
             <label>Sampai tanggal<span class="datebox"><input id="fTo" data-date placeholder="DD-MM-YYYY" inputmode="numeric" maxlength="10" autocomplete="off"><span class="cal"><svg class="icon"><use href="#i-calendar"/></svg><input type="date" tabindex="-1" aria-label="Pilih dari kalender"></span></span></label>
-            <label data-admin>Petugas<select id="fOfficer"></select></label>
-            <label>Jenis layanan<select id="fService"></select></label>
+            <label data-admin>Nama<select id="fOfficer"></select></label>
+            <label>Jenis tugas<select id="fService"></select></label>
+            <label>Kloter<select id="fKloter"></select></label>
+            <label>Tempat<select id="fLocation"></select></label>
             <label>Status<select id="fStatus"></select></label>
             <button class="btn btn-ghost" id="fReset">Atur ulang</button>
           </div>
@@ -178,11 +183,12 @@
         <!-- Data master (admin) -->
         <section data-page="master" hidden>
           <div class="grid-2">
-            <article class="card stack"><h3>Jenis layanan</h3><form class="inline-add" data-master="services"><input name="v" placeholder="Jenis layanan baru" maxlength="80" aria-label="Jenis layanan baru"><button class="btn btn-primary">Tambah</button></form><ul class="master" id="m-services"></ul></article>
+            <article class="card stack"><h3>Jenis tugas</h3><form class="inline-add" data-master="services"><input name="v" placeholder="Jenis layanan baru" maxlength="80" aria-label="Jenis layanan baru"><button class="btn btn-primary">Tambah</button></form><ul class="master" id="m-services"></ul></article>
             <article class="card stack"><h3>Instansi asal</h3><form class="inline-add" data-master="institutions"><input name="v" placeholder="Instansi baru" maxlength="120" aria-label="Instansi baru"><button class="btn btn-primary">Tambah</button></form><ul class="master" id="m-institutions"></ul></article>
           </div>
           <form class="card stack" id="policyForm">
-            <h3>Kebijakan edit laporan</h3>
+            <h3>Kebijakan laporan</h3>
+            <label>Tanggal mulai penugasan<input type="date" name="startDate"></label>
             <label>Petugas boleh mengubah laporan tersimpan selama (hari)<input type="number" name="editDays" min="0" max="90" required></label>
             <p class="muted">Dihitung sejak laporan pertama disimpan. Isi 0 untuk langsung mengunci. Draf selalu dapat diubah.</p>
             <div><button class="btn btn-primary">Simpan kebijakan</button></div>
@@ -244,15 +250,18 @@
         <button type="button" class="icon-btn" data-cancel aria-label="Tutup"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
       <div class="modal-body form-grid">
-        <label class="full">Nama petugas<input name="officer" readonly></label>
-        <label>Jenis layanan *<select name="service"></select></label>
-        <label>Instansi asal<select name="institution"></select></label>
-        <label class="full">Kegiatan sehari-hari *<textarea name="activity" rows="7" spellcheck="true" lang="id" placeholder="Uraikan kegiatan yang dilaksanakan hari ini."></textarea></label>
+        <fieldset class="full places"><legend>Tempat lapor *</legend><label><input type="radio" name="location" value="Embarkasi"><span>Embarkasi</span></label><label><input type="radio" name="location" value="Makkah"><span>Makkah</span></label><label><input type="radio" name="location" value="Madinah"><span>Madinah</span></label></fieldset>
+        <label class="full">Nama<input name="officer" readonly></label>
+        <label>Jenis tugas *<select name="service"></select></label>
+        <label>Instansi / pekerjaan *<input name="institution" maxlength="120" list="instList" placeholder="Isi manual"></label>
+        <label class="full">Kloter *<input name="kloter" maxlength="30" list="kloterList" placeholder="Contoh: BTJ-01"></label>
+        <datalist id="instList"></datalist><datalist id="kloterList"></datalist>
+        <label class="full">Uraian laporan kerja *<textarea name="activity" rows="7" spellcheck="true" lang="id" placeholder="Uraikan aksi kerja yang dilaksanakan."></textarea></label>
         <label class="full">Tanggal *<span class="datebox"><input name="date" data-date placeholder="DD-MM-YYYY" inputmode="numeric" maxlength="10" autocomplete="off"><span class="cal"><svg class="icon"><use href="#i-calendar"/></svg><input type="date" tabindex="-1" aria-label="Pilih dari kalender"></span></span></label>
         <label>Jam mulai *<input name="start" data-time placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off"></label>
         <label>Jam selesai *<input name="end" data-time placeholder="HH:MM" inputmode="numeric" maxlength="5" autocomplete="off"></label>
         <fieldset class="full evidence">
-          <legend>Eviden (JPG, JPEG, PNG, PDF)</legend>
+          <legend>Upload foto (jika ada) — JPG, PNG, atau PDF</legend>
           <div class="row">
             <label class="btn btn-ghost file-btn"><svg class="icon"><use href="#i-up"/></svg>Pilih file<input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple></label>
             <label class="btn btn-ghost file-btn"><svg class="icon"><use href="#i-camera"/></svg>Ambil foto<input type="file" id="cameraInput" accept="image/*" capture="environment"></label>
@@ -263,7 +272,6 @@
         <details class="full extra">
           <summary>Informasi tambahan (opsional)</summary>
           <div class="form-grid">
-            <label>Lokasi<select name="location"></select></label>
             <label>Detail tempat<input name="place" maxlength="100" placeholder="Hotel, sektor, atau maktab"></label>
             <label class="full">Jumlah jemaah dilayani<input type="number" name="count" min="0" inputmode="numeric"></label>
             <label class="full">Kendala<textarea name="issues" rows="2"></textarea></label>
@@ -289,7 +297,7 @@
         <label class="full">Nama lengkap *<input name="name" maxlength="80"></label>
         <label>Nama pengguna *<input name="username" maxlength="30" autocapitalize="none"></label>
         <label>Email<input name="email" type="email" maxlength="100" autocapitalize="none"></label>
-        <label class="full">Instansi asal *<select name="institution"></select></label>
+        <label class="full">Instansi / pekerjaan *<input name="institution" maxlength="120"></label>
         <label>Jenis layanan *<select name="service"></select></label>
         <label>Kloter<input name="kloter" maxlength="30"></label>
         <label class="full"><span id="passLabel">Kata sandi *</span><input name="password" type="password" autocomplete="new-password"></label>
@@ -310,11 +318,27 @@
     <div class="modal-foot" id="detailFoot"></div>
   </dialog>
 
+  <!-- Modal pratinjau cetak -->
+  <dialog id="printModal" class="modal">
+    <div class="modal-head">
+      <h2>Pratinjau Cetak</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">Jika menu cetak tidak muncul, buka web ini di Chrome atau Safari, atau pakai Unduh PDF.</p>
+      <div class="paper" id="printPreview"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="previewPdf"><svg class="icon"><use href="#i-down"/></svg>Unduh PDF</button>
+      <button type="button" class="btn btn-primary" id="previewPrint"><svg class="icon"><use href="#i-print"/></svg>Cetak</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="printArea"></div>
 
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="vendor/jspdf.plugin.autotable.min.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>
