@@ -77,12 +77,13 @@ function seed() {
   const a = officer('petugas', 'Petugas Contoh Satu', services[0], institutions[1]);
   const b = officer('petugas2', 'Petugas Contoh Dua', services[1], institutions[2]);
   return {
-    users: [{ username: 'admin', email: 'admin@contoh.id', password: 'admin123', name: 'Admin Kanwil', role: 'admin', service: '', institution: institutions[0], kloter: '', phone: '', active: true }, a, b],
+    users: [{ username: 'admin', email: 'admin@contoh.id', password: 'admin123', name: 'Admin', role: 'admin', service: '', institution: institutions[0], kloter: '', phone: '', active: true }, a, b],
     services, institutions, editDays: 3, log: [],
     reports: [sample(a, 'Mendampingi jemaah lansia saat tawaf dan sai.')]
   };
 }
 function migrate(d) {
+  d.users.forEach(u => { if (u.name === 'Admin Kanwil') u.name = 'Admin'; });
   if (!d.services.some(v => OLD_SERVICES[v])) return d;
   [...d.users, ...d.reports].forEach(x => { x.service = OLD_SERVICES[x.service] || x.service; });
   d.services = [...new Set([...SERVICES, ...d.services.filter(v => !OLD_SERVICES[v])])];
@@ -177,7 +178,7 @@ function login(e) {
   if (!identity || password.length < 6) return;
   const found = db.users.find(u => (u.username === identity || (u.email && u.email.toLowerCase() === identity)) && u.password === password);
   if (!found) return $('#loginError').textContent = 'Login gagal. Email/nama pengguna atau kata sandi salah.';
-  if (!found.active) return $('#loginError').textContent = 'Akun ini dinonaktifkan. Hubungi Admin Kanwil.';
+  if (!found.active) return $('#loginError').textContent = 'Akun ini dinonaktifkan. Hubungi Admin.';
   session.set(found.username);
   resetLogin();
   history.replaceState(null, '', '#dashboard');
@@ -237,7 +238,7 @@ function render() {
   $('#navReports').textContent = isAdmin() ? 'Semua Laporan' : 'Laporan Saya';
   $('#pageTitle').textContent = page === 'dashboard' ? (isAdmin() ? 'Dashboard Admin' : 'Dashboard Pribadi') : TITLES[page];
   $('#userName').textContent = user.name;
-  $('#userRole').textContent = isAdmin() ? 'Admin Kanwil' : 'Petugas PHD';
+  $('#userRole').textContent = isAdmin() ? 'Admin' : 'Petugas PHD';
   $('#avatar').textContent = user.name.trim().charAt(0).toUpperCase();
   $('#todayLabel').textContent = longDate(today());
   ({
@@ -506,7 +507,7 @@ async function submitReport(e) {
 
   const old = state.report && db.reports.find(r => r.id === state.report.id);
   if (state.report && !old) return fail('Laporan ini sudah dihapus.');
-  if (old && !canEdit(old)) return fail('Batas waktu edit sudah lewat. Hubungi Admin Kanwil.');
+  if (old && !canEdit(old)) return fail('Batas waktu edit sudah lewat. Hubungi Admin.');
 
   state.saving = true;
   const fresh = state.files.filter(x => x.fresh);
@@ -669,8 +670,7 @@ function kop(title) {
     <p>Sistem Informasi Pelaporan Kegiatan Harian<br>Penugasan di Arab Saudi</p></div></div><h2>${title}</h2>`;
 }
 function signature(officer) {
-  return `<div class="sign"><div>Mengetahui,<br>Admin Kanwil<div class="space"></div>(..............................)</div>
-    <div>${dmy(today())}<br>Petugas PHD<div class="space"></div>(${officer ? esc(officer) : '..............................'})</div></div>`;
+  return `<div class="sign"><div>${dmy(today())}<br>Petugas PHD<div class="space"></div>(${officer ? esc(officer) : '..............................'})</div></div>`;
 }
 // Tampilkan pratinjau dulu; dialog cetak dibuka langsung dari ketukan tombol
 let previewPdf = null;
@@ -690,7 +690,7 @@ function printList() {
     '</tbody></table>' + signature(names.length === 1 ? names[0] : ''), pdfList);
 }
 async function printOne(r) {
-  const row = (k, v) => `<tr><th>${k}</th><td>${esc(v) || '-'}</td></tr>`;
+  const row = (k, v) => `<tr class="${String(v ?? '').length > 600 ? 'long' : ''}"><th>${k}</th><td>${esc(v) || '-'}</td></tr>`;
   const photos = await Promise.all(r.files.filter(f => f.type !== 'application/pdf')
     .map(async f => ({ data: await getFile(f.id).catch(() => null) })));
   const pdfs = r.files.filter(f => f.type === 'application/pdf').length;
@@ -700,8 +700,8 @@ async function printOne(r) {
     row('Tempat', [r.location, r.place].filter(Boolean).join(', ')) + row('Jemaah dilayani', r.count) +
     row('Kendala', r.issues) + row('Tindak lanjut', r.followup) + (pdfs ? row('Lampiran PDF', pdfs + ' berkas') : '') +
     row('Status', STATUS[r.status]) + '</tbody></table>' +
-    `<div class="photos">${photos.filter(p => p.data).map(p => `<figure><img src="${esc(p.data)}" alt="Dokumentasi"></figure>`).join('')}</div>` +
-    signature(r.officer), () => pdfOne(r));
+    `<div class="closing"><div class="photos n${Math.min(photos.filter(p => p.data).length, 7)}">${photos.filter(p => p.data).map(p => `<figure><img src="${esc(p.data)}" alt="Dokumentasi"></figure>`).join('')}</div>` +
+    signature(r.officer) + '</div>', () => pdfOne(r));
 }
 function download(name, content, type) {
   const a = document.createElement('a');
@@ -753,18 +753,43 @@ function newPdf(title) {
   doc.setFont('helvetica', 'bold').setFontSize(12).text(title, 105, 44, { align: 'center' });
   return doc;
 }
+const PAGE_BOTTOM = 284, SIGN_HEIGHT = 36;
 const PDF_TABLE = {
-  startY: 49, theme: 'grid', margin: { left: 14, right: 14, bottom: 16 },
+  startY: 49, theme: 'grid', rowPageBreak: 'avoid', showHead: 'everyPage', margin: { left: 14, right: 14, bottom: 16 },
   styles: { font: 'helvetica', fontSize: 10, textColor: 0, lineColor: 0, lineWidth: 0.2, overflow: 'linebreak' },
   headStyles: { fillColor: [0, 107, 63], textColor: 255 }
 };
 function pdfSignature(doc, y, officer) {
-  if (y > 240) { doc.addPage(); y = 20; }
+  if (y + SIGN_HEIGHT > PAGE_BOTTOM) { doc.addPage(); y = 20; }
   doc.setFont('helvetica', 'normal').setFontSize(10);
-  doc.text(['Mengetahui,', 'Admin Kanwil'], 50, y + 12, { align: 'center' });
-  doc.text([dmy(today()), 'Petugas PHD'], 160, y + 12, { align: 'center' });
-  doc.text('(..............................)', 50, y + 40, { align: 'center' });
-  doc.text(`(${officer || '..............................'})`, 160, y + 40, { align: 'center' });
+  doc.text([dmy(today()), 'Petugas PHD'], 160, y + 8, { align: 'center' });
+  doc.text(`(${officer || '..............................'})`, 160, y + 32, { align: 'center' });
+}
+function pageNumbers(doc) {
+  const total = doc.getNumberOfPages();
+  if (total < 2) return;
+  for (let i = 1; i <= total; i++) {
+    doc.setPage(i).setFont('helvetica', 'normal').setFontSize(8).text(`Halaman ${i} dari ${total}`, 196, 290, { align: 'right' });
+  }
+}
+// Ukuran foto mengikuti sisa ruang agar laporan muat satu halaman bila memungkinkan
+function pdfPhotos(doc, y, photos) {
+  if (!photos.length) return y;
+  const cols = photos.length > 4 ? 3 : 2;
+  const rows = Math.ceil(photos.length / cols);
+  const cellW = (182 - (cols - 1) * 4) / cols;
+  let cellH = Math.min(75, (PAGE_BOTTOM - SIGN_HEIGHT - y - rows * 4) / rows);
+  if (cellH < 32) cellH = 60; // tidak muat: lanjut ke halaman berikutnya dengan ukuran wajar
+  photos.forEach((data, i) => {
+    const col = i % cols;
+    const last = i >= (rows - 1) * cols; // baris foto terakhir dibawa bersama tanda tangan
+    if (col === 0 && y + cellH + (last ? SIGN_HEIGHT : 0) > PAGE_BOTTOM) { doc.addPage(); y = 15; }
+    const p = doc.getImageProperties(data);
+    const k = Math.min(cellW / p.width, cellH / p.height);
+    doc.addImage(data, 'JPEG', 14 + col * (cellW + 4) + (cellW - p.width * k) / 2, y, p.width * k, p.height * k);
+    if (col === cols - 1 || i === photos.length - 1) y += cellH + 4;
+  });
+  return y;
 }
 const fileSafe = s => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'petugas';
 async function pdfOne(r) {
@@ -777,20 +802,15 @@ async function pdfOne(r) {
     ['Tempat', [r.location, r.place].filter(Boolean).join(', ')], ['Jemaah dilayani', r.count],
     ['Kendala', r.issues], ['Tindak lanjut', r.followup], ...(pdfs ? [['Lampiran PDF', pdfs + ' berkas']] : []), ['Status', STATUS[r.status]]
   ].map(([k, v]) => [k, v || '-']);
-  doc.autoTable({ ...PDF_TABLE, body: rows, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold' } } });
-  let y = doc.lastAutoTable.finalY + 6, col = 0, rowHeight = 0;
+  doc.autoTable({ ...PDF_TABLE, rowPageBreak: 'auto', body: rows, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold' } } });
+  const photos = [];
   for (const f of r.files.filter(x => x.type !== 'application/pdf')) {
     const data = await getFile(f.id).catch(() => null);
-    if (!data) continue;
-    const p = doc.getImageProperties(data);
-    const k = Math.min(88 / p.width, 75 / p.height);
-    const w = p.width * k, h = p.height * k;
-    if (y + h > 282) { doc.addPage(); y = 15; col = 0; rowHeight = 0; }
-    doc.addImage(data, 'JPEG', 14 + col * 94 + (88 - w) / 2, y, w, h);
-    rowHeight = Math.max(rowHeight, h);
-    if (++col === 2) { y += rowHeight + 5; col = 0; rowHeight = 0; }
+    if (data) photos.push(data);
   }
-  pdfSignature(doc, y + (col ? rowHeight + 5 : 0), r.officer);
+  const y = pdfPhotos(doc, doc.lastAutoTable.finalY + 5, photos);
+  pdfSignature(doc, y, r.officer);
+  pageNumbers(doc);
   doc.save(`laporan-${fileSafe(r.officer)}-${dmy(r.date)}.pdf`);
 }
 function pdfList() {
@@ -808,6 +828,7 @@ function pdfList() {
   });
   const names = [...new Set(list.map(r => r.officer))];
   pdfSignature(doc, doc.lastAutoTable.finalY, names.length === 1 ? names[0] : '');
+  pageNumbers(doc);
   doc.save(`rekap-laporan-phd-${dmy(today())}.pdf`);
 }
 
