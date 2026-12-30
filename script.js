@@ -6,7 +6,7 @@ const LOGO_NAMES = ['logo-pancacita.png', 'logo-pancacita.jpg', 'logo-pancacita.
 let logoSrc = '';
 const DB_KEY = 'phd_aceh_db_v2';
 const SESSION_KEY = 'phd_aceh_session';
-const LOCATIONS = ['Makkah', 'Madinah', 'Jeddah', 'Arafah', 'Muzdalifah', 'Mina'];
+const LOCATIONS = ['Embarkasi', 'Makkah', 'Madinah'];
 const STATUS = { draft: 'Draft', saved: 'Tersimpan' };
 const TITLES = { dashboard: 'Dashboard', laporan: 'Laporan Kegiatan', eviden: 'Eviden', petugas: 'Akun Petugas', master: 'Data Master', profil: 'Profil & Data' };
 const ADMIN_PAGES = ['eviden', 'petugas', 'master'];
@@ -210,7 +210,7 @@ function logout() {
   toggleMenu(false);
   resetLogin();
   // kosongkan tampilan agar data akun sebelumnya tidak tertinggal
-  ['#rows', '#myRecent', '#adminRecent', '#activity', '#identity', '#gallery', '#userList', '#officerStatus', '#printArea', '#detailBody'].forEach(s => $(s).innerHTML = '');
+  ['#rows', '#myRecent', '#adminRecent', '#activity', '#identity', '#gallery', '#userList', '#officerStatus', '#printArea', '#printPreview', '#detailBody'].forEach(s => $(s).innerHTML = '');
   $$('[data-page="laporan"] input, [data-page="dash-admin"] input').forEach(i => i.value = '');
   $$('[data-page="laporan"] select').forEach(i => i.selectedIndex = 0);
   history.replaceState(null, '', location.pathname);
@@ -250,6 +250,18 @@ const recentItem = r => `<li><button data-action="view" data-id="${esc(r.id)}"><
 const matches = (r, q) => !q || [r.officer, r.activity, r.institution, r.service, r.place, r.kloter].join(' ').toLowerCase().includes(q);
 const inRange = (r, from, to) => (!from || r.date >= from) && (!to || r.date <= to);
 
+// Tanggal sejak mulai penugasan (bawaan 7 hari terakhir), paling banyak 60 hari
+function periodDays() {
+  const days = [];
+  const end = Date.parse(today() + 'T12:00:00Z');
+  for (let i = 59; i >= 0; i--) {
+    const d = new Date(end - i * 86400000).toISOString().slice(0, 10);
+    if (db.startDate ? d >= db.startDate : i <= 7) days.push(d);
+  }
+  return days;
+}
+const filledDates = owner => new Set(db.reports.filter(r => r.owner === owner && r.status === 'saved').map(r => r.date));
+
 function renderAdmin() {
   const all = visible();
   const q = $('#dSearch').value.trim().toLowerCase();
@@ -288,7 +300,14 @@ function renderAdmin() {
   $('#adminRecent').innerHTML = list.slice(0, 6).map(recentItem).join('') || '<li class="empty">Tidak ada laporan.</li>';
   $('#activity').innerHTML = db.log.slice(0, 7).map(l =>
     `<li><strong>${esc(l.by)}</strong> ${esc(l.verb)} laporan tanggal ${dmy(l.date)}<small>${stamp(l.at)}</small></li>`).join('') || '<li>Belum ada aktivitas.</li>';
-  $('#officerStatus').innerHTML = active.map(u => `<li><span><strong>${esc(u.name)}</strong><small>${esc(u.service)} · ${esc(u.institution)}</small></span>
+  const past = periodDays().filter(d => d < today());
+  $('#missingDays').innerHTML = active.map(u => {
+    const done = filledDates(u.username);
+    const miss = past.filter(d => !done.has(d));
+    return `<li class="${miss.length ? 'late' : ''}"><strong>${esc(u.name)}</strong><div class="days">${miss.map(d => `<span class="day miss">${d.slice(8)}/${d.slice(5, 7)}</span>`).join('') || '<span class="muted">Lengkap</span>'}</div></li>`;
+  }).join('') || '<li>Belum ada petugas.</li>';
+  const missed = u => { const done = filledDates(u.username); return past.filter(d => !done.has(d)).length; };
+  $('#officerStatus').innerHTML = active.map(u => `<li class="${missed(u) ? 'late' : ''}"><span><strong>${esc(u.name)}</strong><small>${esc(u.service)} · ${esc(u.institution)}${missed(u) ? ` · ${missed(u)} hari tidak melapor` : ''}</small></span>
     ${todayCount(u.username) ? '<span class="badge s-verified">Sudah mengisi</span>' : '<span class="badge s-sent">Belum</span>'}</li>`).join('') || '<li>Belum ada petugas.</li>';
 }
 
@@ -297,13 +316,20 @@ function renderOfficer() {
   const saved = list.filter(r => r.status === 'saved');
   $('#greeting').textContent = 'Selamat datang, ' + user.name;
   const item = (k, v) => `<div><dt>${k}</dt><dd>${esc(v) || '-'}</dd></div>`;
-  $('#identity').innerHTML = item('Nama', user.name) + item('Instansi asal', user.institution) + item('Jenis layanan', user.service) + item('Kloter', user.kloter);
+  $('#identity').innerHTML = item('Nama', user.name) + item('Instansi / pekerjaan', user.institution) + item('Jenis tugas', user.service) + item('Kloter', user.kloter);
   $('#myStats').innerHTML = statCards([
     ['file', list.length, 'Total laporan dibuat'],
     ['calendar', list.filter(r => r.date.slice(0, 7) === today().slice(0, 7)).length, 'Laporan bulan ini'],
     ['check', saved.length, 'Laporan tersimpan'],
     ['edit', list.length - saved.length, 'Draft']
   ]);
+  const done = filledDates(user.username);
+  $('#myDays').innerHTML = periodDays().map(d => {
+    const label = `${d.slice(8)}/${d.slice(5, 7)}`;
+    if (done.has(d)) return `<span class="day ok" title="Sudah diisi">${label} ✓</span>`;
+    const miss = d < today();
+    return `<button type="button" class="day ${miss ? 'miss' : ''}" data-action="fill-date" data-id="${d}" aria-label="${dmy(d)} belum diisi">${label}</button>`;
+  }).join('') || '<span class="muted">Penugasan belum dimulai.</span>';
   $('#myRecent').innerHTML = list.slice(0, 6).map(recentItem).join('') || '<li class="empty">Belum ada laporan.</li>';
 }
 
@@ -312,13 +338,17 @@ function filtered() {
   const from = toISO($('#fFrom').value), to = toISO($('#fTo').value);
   const who = isAdmin() ? $('#fOfficer').value : '';
   const service = $('#fService').value, st = $('#fStatus').value;
+  const kloter = $('#fKloter').value, place = $('#fLocation').value;
   return visible().filter(r => matches(r, q) && inRange(r, from, to) &&
-    (!who || r.owner === who) && (!service || r.service === service) && (!st || r.status === st));
+    (!who || r.owner === who) && (!service || r.service === service) &&
+    (!kloter || r.kloter === kloter) && (!place || r.location === place) && (!st || r.status === st));
 }
 function renderReports() {
   const owners = new Map([...officers().map(u => [u.username, u.name]), ...visible().map(r => [r.owner, r.officer])]);
   fillSelect($('#fOfficer'), [...owners], 'Semua petugas');
   fillSelect($('#fService'), opt([...new Set([...db.services, ...visible().map(r => r.service)])]), 'Semua');
+  fillSelect($('#fKloter'), opt([...new Set(visible().map(r => r.kloter).filter(Boolean))].sort()), 'Semua');
+  fillSelect($('#fLocation'), opt(LOCATIONS), 'Semua');
   fillSelect($('#fStatus'), Object.entries(STATUS).filter(([k]) => !isAdmin() || k === 'saved'), 'Semua');
   const list = filtered();
   $('#resultCount').textContent = `${list.length} laporan`;
@@ -415,28 +445,30 @@ function renderFiles() {
 
 /* ================= Formulir laporan ================= */
 let formState = null;
-const FIELDS = ['service', 'institution', 'activity', 'date', 'start', 'end', 'location', 'place', 'count', 'issues', 'followup'];
+const FIELDS = ['service', 'institution', 'kloter', 'activity', 'date', 'start', 'end', 'location', 'place', 'count', 'issues', 'followup'];
 function fillForm() {
   const f = $('#reportForm');
   const r = formState.report;
+  const preset = formState.preset;
   const owner = db.users.find(u => u.username === (r?.owner || user.username));
-  const data = r || { service: owner.service, institution: owner.institution, date: today(), location: LOCATIONS[0] };
+  const data = r || { service: owner.service, institution: owner.institution, kloter: owner.kloter, date: preset || today(), location: formState.place || '' };
   const withCurrent = (list, v) => opt(v && !list.includes(v) ? [...list, v] : list);
-  fillSelect(f.elements.service, withCurrent(db.services, data.service), 'Pilih jenis layanan');
-  fillSelect(f.elements.institution, withCurrent(db.institutions, data.institution), '-');
-  fillSelect(f.elements.location, opt(LOCATIONS), '-');
+  fillSelect(f.elements.service, withCurrent(db.services, data.service), 'Pilih jenis tugas');
+  const options = list => [...new Set(list.filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+  $('#instList').innerHTML = options(db.institutions);
+  $('#kloterList').innerHTML = options(db.users.map(u => u.kloter));
+  f.elements.location.value = data.location || '';
   f.elements.officer.value = r?.officer || user.name;
   FIELDS.forEach(k => f.elements[k].value = k === 'date' ? dmy(data.date) : data[k] ?? '');
-  f.elements.institution.disabled = !isAdmin();
   formState.files = (r?.files || []).map(x => ({ ...x }));
   $('#formError').textContent = '';
   renderFiles();
   formState.snapshot = snapshot();
 }
 const snapshot = () => JSON.stringify([FIELDS.map(k => $('#reportForm').elements[k].value), formState.files.map(f => f.id)]);
-function openForm(report) {
+function openForm(report, preset, place) {
   if (!report && isAdmin()) return;
-  formState = { report: report || null, files: [], busy: 0 };
+  formState = { report: report || null, preset, place, files: [], busy: 0 };
   fillForm();
   $('#formTitle').textContent = report ? 'Ubah Laporan' : 'Tambah Laporan';
   $('#saveDraft').hidden = report?.status === 'saved';
@@ -458,7 +490,7 @@ async function submitReport(e) {
   const status = e.submitter?.value === 'draft' ? 'draft' : 'saved';
   const data = {};
   FIELDS.forEach(k => data[k] = f.elements[k].value.trim());
-  const fail = (msg, key) => { $('#formError').textContent = msg; f.elements[key]?.focus(); };
+  const fail = (msg, key) => { $('#formError').textContent = msg; (f.elements[key]?.focus ? f.elements[key] : f.elements[key]?.[0])?.focus(); };
 
   data.date = toISO(data.date);
   if (!data.date) return fail('Tanggal wajib diisi dengan format DD-MM-YYYY.', 'date');
@@ -466,7 +498,7 @@ async function submitReport(e) {
     if (data[k] && !isTime(data[k])) return fail('Jam menggunakan format 24 jam HH:MM, misalnya 14:30.', k);
   }
   if (status === 'saved') {
-    const missing = ['service', 'activity', 'start', 'end'].find(k => !data[k]);
+    const missing = ['service', 'institution', 'kloter', 'activity', 'location', 'start', 'end'].find(k => !data[k]);
     if (missing) return fail('Lengkapi semua kolom bertanda *.', missing);
   }
   if (data.count && !/^\d+$/.test(data.count)) return fail('Jumlah jemaah harus bilangan bulat, minimal 0.', 'count');
@@ -475,7 +507,6 @@ async function submitReport(e) {
   const old = state.report && db.reports.find(r => r.id === state.report.id);
   if (state.report && !old) return fail('Laporan ini sudah dihapus.');
   if (old && !canEdit(old)) return fail('Batas waktu edit sudah lewat. Hubungi Admin Kanwil.');
-  if (!isAdmin()) data.institution = old ? old.institution : user.institution;
 
   state.saving = true;
   const fresh = state.files.filter(x => x.fresh);
@@ -486,7 +517,7 @@ async function submitReport(e) {
     return fail('Eviden gagal disimpan. Penyimpanan perangkat mungkin penuh.');
   }
   const report = {
-    ...(old || { id: uid(), owner: user.username, officer: user.name, kloter: user.kloter || '' }),
+    ...(old || { id: uid(), owner: user.username, officer: user.name }),
     ...data, status, updatedAt: Date.now(),
     createdAt: old?.status === 'saved' ? old.createdAt : Date.now(),
     files: state.files.map(({ id, name, type }) => ({ id, name, type }))
@@ -513,11 +544,11 @@ function openDetail(r) {
   $('#detailBody').innerHTML = `
     <p style="margin-bottom:12px">${badge(r.status)}</p>
     <dl class="detail">
-      ${field('Nama petugas', r.officer)}${field('Instansi asal', r.institution)}
-      ${field('Jenis layanan', r.service)}${field('Kloter', r.kloter)}
+      ${field('Nama petugas', r.officer)}${field('Instansi / pekerjaan', r.institution)}
+      ${field('Jenis tugas', r.service)}${field('Kloter', r.kloter)}
       ${field('Tanggal', dmy(r.date))}${field('Waktu', `${r.start || '-'} – ${r.end || '-'}`)}
-      ${field('Kegiatan sehari-hari', r.activity, true)}
-      ${field('Lokasi', [r.location, r.place].filter(Boolean).join(', '))}${field('Jemaah dilayani', r.count)}
+      ${field('Uraian laporan kerja', r.activity, true)}
+      ${field('Tempat', [r.location, r.place].filter(Boolean).join(', '))}${field('Jemaah dilayani', r.count)}
       ${field('Kendala', r.issues, true)}${field('Tindak lanjut', r.followup, true)}
     </dl>
     ${r.files.length ? `<h3 style="margin:16px 0 8px">Eviden</h3><ul class="files">${r.files.map(f => fileCard(f)).join('')}</ul>` : ''}`;
@@ -561,8 +592,7 @@ function openUser(u) {
   $('#userTitle').textContent = u ? 'Ubah Akun Petugas' : 'Tambah Akun Petugas';
   $('#passLabel').textContent = u ? 'Kata sandi baru (kosongkan jika tetap)' : 'Kata sandi *';
   $('#userError').textContent = '';
-  fillSelect(f.elements.institution, opt(db.institutions), 'Pilih instansi');
-  fillSelect(f.elements.service, opt(db.services), 'Pilih jenis layanan');
+  fillSelect(f.elements.service, opt(db.services), 'Pilih jenis tugas');
   ['name', 'username', 'email', 'institution', 'service', 'kloter'].forEach(k => f.elements[k].value = u?.[k] ?? '');
   f.elements.username.readOnly = !!u;
   f.elements.active.checked = u ? u.active : true;
@@ -580,7 +610,7 @@ function submitUser(e) {
   v.email = v.email.toLowerCase();
   v.password = f.elements.password.value;
   const fail = m => $('#userError').textContent = m;
-  if (!v.name || !v.institution || !v.service) return fail('Lengkapi nama, instansi, dan jenis layanan.');
+  if (!v.name || !v.institution || !v.service) return fail('Lengkapi nama, instansi, dan jenis tugas.');
   if (!/^[a-z0-9._-]{3,30}$/.test(v.username)) return fail('Nama pengguna 3-30 karakter: huruf, angka, titik, garis.');
   if (v.email && !f.elements.email.checkValidity()) return fail('Format email tidak valid.');
   if (emailTaken(v.email, editingUser)) return fail('Email sudah dipakai akun lain.');
@@ -606,6 +636,7 @@ function renderMaster() {
       <button class="icon-btn" data-action="del-master" data-id="${key}:${i}" aria-label="Hapus ${esc(v)}">${icon('trash')}</button></li>`).join('');
   });
   $('#policyForm').elements.editDays.value = db.editDays;
+  $('#policyForm').elements.startDate.value = db.startDate || '';
 }
 const nameTaken = (key, v, except) => db[key].some((x, i) => i !== except && x.toLowerCase() === v.toLowerCase());
 function changeMaster(action, id) {
@@ -641,11 +672,14 @@ function signature(officer) {
   return `<div class="sign"><div>Mengetahui,<br>Admin Kanwil<div class="space"></div>(..............................)</div>
     <div>${dmy(today())}<br>Petugas PHD<div class="space"></div>(${officer ? esc(officer) : '..............................'})</div></div>`;
 }
-async function doPrint(html) {
-  const area = $('#printArea');
-  area.innerHTML = html;
-  await Promise.all($$('img', area).map(i => i.decode().catch(() => {})));
-  window.print();
+// Tampilkan pratinjau dulu; dialog cetak dibuka langsung dari ketukan tombol
+let previewPdf = null;
+function doPrint(html, pdf) {
+  previewPdf = pdf;
+  $('#printArea').innerHTML = html;
+  $('#printPreview').innerHTML = html;
+  $('#printModal').showModal();
+  $('#printModal .modal-body').scrollTop = 0;
 }
 function printList() {
   const list = filtered().slice().reverse();
@@ -653,7 +687,7 @@ function printList() {
   const names = [...new Set(list.map(r => r.officer))];
   doPrint(kop('REKAPITULASI LAPORAN KEGIATAN HARIAN') + `<table><thead><tr><th>No</th><th>Tanggal/Jam</th><th>Petugas</th><th>Layanan</th><th>Kegiatan</th><th>Eviden</th></tr></thead><tbody>` +
     list.map((r, i) => `<tr><td>${i + 1}</td><td>${dmy(r.date)}\n${esc(r.start)}–${esc(r.end)}</td><td>${esc(r.officer)}\n${esc(r.institution)}</td><td>${esc(r.service)}</td><td>${esc(r.activity)}${r.status === 'draft' ? '\n(DRAFT)' : ''}</td><td>${r.files.length}</td></tr>`).join('') +
-    '</tbody></table>' + signature(names.length === 1 ? names[0] : ''));
+    '</tbody></table>' + signature(names.length === 1 ? names[0] : ''), pdfList);
 }
 async function printOne(r) {
   const row = (k, v) => `<tr><th>${k}</th><td>${esc(v) || '-'}</td></tr>`;
@@ -661,13 +695,13 @@ async function printOne(r) {
     .map(async f => ({ data: await getFile(f.id).catch(() => null) })));
   const pdfs = r.files.filter(f => f.type === 'application/pdf').length;
   doPrint(kop('LAPORAN KEGIATAN HARIAN') + '<table class="info"><tbody>' +
-    row('Nama petugas', r.officer) + row('Instansi asal', r.institution) + row('Jenis layanan', r.service) + row('Kloter', r.kloter) +
-    row('Tanggal', dmy(r.date)) + row('Jam', `${r.start} – ${r.end}`) + row('Kegiatan sehari-hari', r.activity) +
-    row('Lokasi', [r.location, r.place].filter(Boolean).join(', ')) + row('Jemaah dilayani', r.count) +
+    row('Nama petugas', r.officer) + row('Instansi / pekerjaan', r.institution) + row('Jenis tugas', r.service) + row('Kloter', r.kloter) +
+    row('Tanggal', dmy(r.date)) + row('Jam', `${r.start} – ${r.end}`) + row('Uraian laporan kerja', r.activity) +
+    row('Tempat', [r.location, r.place].filter(Boolean).join(', ')) + row('Jemaah dilayani', r.count) +
     row('Kendala', r.issues) + row('Tindak lanjut', r.followup) + (pdfs ? row('Lampiran PDF', pdfs + ' berkas') : '') +
     row('Status', STATUS[r.status]) + '</tbody></table>' +
     `<div class="photos">${photos.filter(p => p.data).map(p => `<figure><img src="${esc(p.data)}" alt="Dokumentasi"></figure>`).join('')}</div>` +
-    signature(r.officer));
+    signature(r.officer), () => pdfOne(r));
 }
 function download(name, content, type) {
   const a = document.createElement('a');
@@ -681,7 +715,7 @@ function download(name, content, type) {
 function exportCsv() {
   const list = filtered();
   if (!list.length) return toast('Tidak ada data untuk diekspor.');
-  const head = ['Tanggal', 'Jam Mulai', 'Jam Selesai', 'Petugas', 'Instansi Asal', 'Jenis Layanan', 'Kegiatan', 'Lokasi', 'Detail Tempat', 'Jumlah Jemaah', 'Kendala', 'Tindak Lanjut', 'Jumlah Eviden', 'Status'];
+  const head = ['Tanggal', 'Jam Mulai', 'Jam Selesai', 'Petugas', 'Instansi Asal', 'Jenis Layanan', 'Kegiatan', 'Tempat', 'Detail Tempat', 'Jumlah Jemaah', 'Kendala', 'Tindak Lanjut', 'Jumlah Eviden', 'Status'];
   // Awalan ' mencegah teks dibaca sebagai rumus oleh Excel
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const rows = list.map(r => [dmy(r.date), r.start, r.end, r.officer, r.institution, r.service, r.activity, r.location, r.place, r.count, r.issues, r.followup, r.files.length, STATUS[r.status]]);
@@ -738,9 +772,9 @@ async function pdfOne(r) {
   if (!doc) return;
   const pdfs = r.files.filter(f => f.type === 'application/pdf').length;
   const rows = [
-    ['Nama petugas', r.officer], ['Instansi asal', r.institution], ['Jenis layanan', r.service], ['Kloter', r.kloter],
-    ['Tanggal', dmy(r.date)], ['Jam', `${r.start} - ${r.end}`], ['Kegiatan sehari-hari', r.activity],
-    ['Lokasi', [r.location, r.place].filter(Boolean).join(', ')], ['Jemaah dilayani', r.count],
+    ['Nama petugas', r.officer], ['Instansi / pekerjaan', r.institution], ['Jenis tugas', r.service], ['Kloter', r.kloter],
+    ['Tanggal', dmy(r.date)], ['Jam', `${r.start} - ${r.end}`], ['Uraian laporan kerja', r.activity],
+    ['Tempat', [r.location, r.place].filter(Boolean).join(', ')], ['Jemaah dilayani', r.count],
     ['Kendala', r.issues], ['Tindak lanjut', r.followup], ...(pdfs ? [['Lampiran PDF', pdfs + ' berkas']] : []), ['Status', STATUS[r.status]]
   ].map(([k, v]) => [k, v || '-']);
   doc.autoTable({ ...PDF_TABLE, body: rows, columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold' } } });
@@ -827,6 +861,8 @@ async function restoreData(file) {
 /* ================= Event ================= */
 function handleAction(el) {
   const { action, id } = el.dataset;
+  if (action === 'new-at') return openForm(null, null, id);
+  if (action === 'fill-date') return openForm(null, id);
   if (action === 'new') {
     try { return openForm(); }
     catch (e) { console.error(e); return toast('Formulir gagal dibuka: ' + e.message); }
@@ -935,6 +971,11 @@ function init() {
   });
   $('#exportCsv').addEventListener('click', exportCsv);
   $('#printList').addEventListener('click', printList);
+  $('#previewPrint').addEventListener('click', () => {
+    if (typeof window.print === 'function') window.print();
+    else toast('Peramban ini tidak mendukung cetak. Gunakan Unduh PDF.');
+  });
+  $('#previewPdf').addEventListener('click', () => previewPdf?.());
   $('#pdfList').addEventListener('click', pdfList);
   $('#logoInput').addEventListener('change', async e => {
     const file = e.target.files[0];
@@ -959,6 +1000,7 @@ function init() {
     e.preventDefault();
     if (!isAdmin()) return;
     db.editDays = Number(e.target.elements.editDays.value);
+    db.startDate = e.target.elements.startDate.value;
     if (save()) toast('Kebijakan disimpan.');
   });
   $('#profileForm').addEventListener('submit', e => {
