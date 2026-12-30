@@ -313,6 +313,22 @@ select:disabled{background:var(--bg);color:var(--text)}
   td.empty{width:100%}
 }
 
+/* ===== Pratinjau cetak ===== */
+.paper{margin-top:12px;color:#000;font-size:.75rem;overflow-x:auto}
+.paper .kop{display:flex;align-items:center;gap:10px;border-bottom:3px double #000;padding-bottom:8px;margin-bottom:10px;text-align:center}
+.paper .kop .logo-slot{width:40px;height:48px}
+.paper .kop-text{flex:1}
+.paper h1{font-size:.85rem;color:#000} .paper h2{font-size:.85rem;text-align:center;margin-bottom:8px;color:#000}
+.paper table{display:table;width:100%;min-width:0;border-collapse:collapse}
+.paper thead{display:table-header-group} .paper tbody{display:table-row-group}
+.paper tr,.paper tbody tr{display:table-row;border:0;box-shadow:none}
+.paper th,.paper td,.paper tbody td{display:table-cell;width:auto;border:1px solid #000;padding:4px 6px;text-align:left;vertical-align:top;white-space:pre-wrap;background:#fff;color:#000}
+.paper tbody td::before{content:none}
+.paper .info th{width:32%}
+.paper .photos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.paper .sign{display:flex;justify-content:space-between;gap:12px;margin-top:20px;text-align:center}
+.paper .sign .space{height:48px}
+
 /* ===== Cetak ===== */
 @media print{
   @page{size:A4;margin:14mm}
@@ -336,3 +352,24 @@ select:disabled{background:var(--bg);color:var(--text)}
   .sign{display:flex;justify-content:space-between;margin-top:14mm;break-inside:avoid;text-align:center}
   .sign div{width:65mm} .sign .space{height:22mm}
 }
+
+/* ===== Kalender pengisian ===== */
+.days{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.day{min-width:62px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd5d0;border-radius:8px;background:#fff;color:#1f2d27;font:inherit;font-size:.8rem}
+button.day{cursor:pointer}
+.day.ok{background:#e5f4ea;border-color:#1d7a46;color:#14532d}
+.day.miss{background:#c62828;border-color:#c62828;color:#fff;font-weight:600}
+.missing-list{list-style:none;padding:0;display:grid;gap:12px}
+
+/* ===== Pilihan tempat lapor ===== */
+.places{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border:0;padding:0;margin:0;min-width:0}
+.places legend{margin-bottom:6px}
+.places label{position:relative;display:block;cursor:pointer}
+.places input{position:absolute;opacity:0;width:1px;height:1px}
+.places span{display:flex;align-items:center;justify-content:center;min-height:48px;border:2px solid #cbd5d0;border-radius:10px;font-weight:600;font-size:.85rem}
+.places input:checked+span{border-color:#064e3b;background:#064e3b;color:#fff}
+.places input:focus-visible+span{outline:3px solid #d4a72c;outline-offset:2px}
+.place-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.place-pick .btn{justify-content:center;padding-left:4px;padding-right:4px}
+#officerStatus li.late{background:#fdecec;border-left:4px solid #c62828;padding-left:8px}
+.late strong{color:#c62828}
